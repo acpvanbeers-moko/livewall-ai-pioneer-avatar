@@ -1,0 +1,14 @@
+{
+  "name": "livewall-ai-pioneer",
+  "version": "1.0.0",
+  "description": "Interactieve sollicitatie-avatar van Andres van Beers voor de rol AI Pioneer bij Livewall.",
+  "type": "module",
+  "private": true,
+  "license": "UNLICENSED",
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "build": "node scripts/ensure-assets.mjs",
+    "start": "node server.mjs",
+    "test": "node tests/run-tests.mjs"
+  }
+}

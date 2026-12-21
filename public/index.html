@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Andres van Beers · AI Pioneer bij Livewall</title>
+  <meta name="description" content="Interactieve sollicitatie van Andres van Beers voor de rol AI Pioneer bij Livewall in Tilburg. Stel vragen, luister naar de pitch, bekijk het bewijs.">
+  <meta name="theme-color" content="#0d1014">
+  <meta property="og:title" content="Andres van Beers · AI Pioneer bij Livewall">
+  <meta property="og:description" content="Van vaag idee naar werkend prototype, met tests die aantonen dat het klopt.">
+  <meta property="og:image" content="/images/andres-portrait.jpg">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230d1014'/%3E%3Ctext x='16' y='22' font-family='Arial' font-weight='700' font-size='15' text-anchor='middle' fill='%23d4ff3a'%3EAvB%3C/text%3E%3C/svg%3E">
+  <link rel="preload" href="images/andres-portrait.jpg" as="image">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#chat-input">Naar de chat</a>
+
+  <header class="topbar">
+    <div class="topbar__inner">
+      <div class="brand">
+        <span class="brand__mark" aria-hidden="true">AvB</span>
+        <span class="brand__text">Andres van Beers <span class="brand__sep">/</span> <span class="brand__role">AI Pioneer</span></span>
+      </div>
+      <div class="topbar__meta">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span>Per direct beschikbaar</span>
+        <span class="topbar__divider" aria-hidden="true"></span>
+        <span class="hide-sm">Sollicitatie voor Livewall · Tilburg</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- Avatar -->
+    <section class="stage" aria-labelledby="stage-title">
+      <div class="avatar" id="avatar" data-speaking="false">
+        <div class="avatar__ring" aria-hidden="true"></div>
+        <div class="avatar__ring avatar__ring--2" aria-hidden="true"></div>
+        <img class="avatar__img" src="images/andres-portrait.jpg" width="1004" height="1186" alt="Portret van Andres van Beers" decoding="async" fetchpriority="high">
+        <div class="wave" aria-hidden="true">
+          <span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+        </div>
+      </div>
+
+      <div class="stage__body">
+        <p class="eyebrow">Sollicitatie · AI Pioneer · Livewall</p>
+        <h1 id="stage-title" class="stage__title">Van vaag idee naar iets dat werkt. <span class="muted">En meten of het klopt.</span></h1>
+        <p class="stage__lede">22+ jaar ondernemer. Ca. 2 jaar hands-on met taalmodellen. Ik bouw en test AI-toepassingen met evaluaties en tests.</p>
+
+        <div class="controls" role="group" aria-label="Voorleesstem">
+          <button type="button" class="btn btn--primary" id="pitch-btn">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>
+            <span>Luister naar mijn pitch</span>
+          </button>
+          <button type="button" class="btn btn--ghost" id="voice-toggle" aria-pressed="true">
+            <svg viewBox="0 0 24 24" aria-hidden="true" class="icon-on"><path d="M4 9v6h4l5 4V5L8 9H4zm12.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z" fill="currentColor"/></svg>
+            <svg viewBox="0 0 24 24" aria-hidden="true" class="icon-off"><path d="M4 9v6h4l5 4V5L8 9H4zm15.6 3 2.1-2.1-1.4-1.4-2.1 2.1-2.1-2.1-1.4 1.4 2.1 2.1-2.1 2.1 1.4 1.4 2.1-2.1 2.1 2.1 1.4-1.4z" fill="currentColor"/></svg>
+            <span>Voorleesstem: <strong id="voice-state">Aan</strong></span>
+          </button>
+          <button type="button" class="btn btn--stop" id="stop-btn" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5" fill="currentColor"/></svg>
+            <span>Stop</span>
+          </button>
+        </div>
+        <p class="hint" id="speech-hint" role="status" aria-live="polite"></p>
+      </div>
+    </section>
+
+    <!-- Chat -->
+    <section class="chat" aria-labelledby="chat-title">
+      <div class="chat__head">
+        <h2 id="chat-title" class="section-label">Stel me een vraag</h2>
+        <span class="chat__lang" title="Typ in het Engels en ik antwoord in het Engels">NL · EN</span>
+      </div>
+      <div class="chat__log" id="chat-log" role="log" aria-live="polite" aria-relevant="additions"></div>
+      <div class="starters" id="starters" aria-label="Startvragen"></div>
+      <form class="composer" id="composer" autocomplete="off">
+        <label for="chat-input" class="sr-only">Je vraag</label>
+        <input id="chat-input" name="q" type="text" maxlength="800" placeholder="Typ je vraag… (NL of EN)" enterkeyhint="send">
+        <button type="submit" class="btn btn--send" aria-label="Verstuur vraag">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h13M12 5l7 7-7 7" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </form>
+    </section>
+
+    <!-- Bewijs -->
+    <section class="proof" aria-labelledby="proof-title">
+      <div class="proof__head">
+        <h2 id="proof-title" class="section-label">Bewijs, geen beloftes</h2>
+        <a class="btn btn--accent" href="https://signofflink-demo.onrender.com" target="_blank" rel="noopener">
+          Live demo: SignOffLink
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>
+        </a>
+      </div>
+
+      <ul class="metrics" aria-label="Kerncijfers">
+        <li><strong>121/121</strong><span>checks evaluatieframework</span></li>
+        <li><strong>54% → 77%</strong><span>hit@3 RAG-retrieval</span></li>
+        <li><strong>176</strong><span>tests offerte-assistent</span></li>
+        <li><strong>0</strong><span>foute offertes zonder waarschuwing</span></li>
+      </ul>
+
+      <h3 class="sub-label">Projecten 2025–2026</h3>
+      <div class="cards" id="project-cards"></div>
+
+      <div class="proof__grid">
+        <div class="panel">
+          <h3 class="sub-label">Opleidingen &amp; certificaten</h3>
+          <ul class="list" id="cert-list"></ul>
+        </div>
+        <div class="panel">
+          <h3 class="sub-label">Ervaring</h3>
+          <ul class="list">
+            <li><span class="list__title">Mede-eigenaar bedrijf</span><span class="list__meta">apr 2003 – eind 2025 · klanten, opdrachten, planning, kwaliteit, administratie</span></li>
+            <li><span class="list__title">RGS-inspecteur</span><span class="list__meta">nov 2025 – nov 2026 · digitale inspecties &amp; rapportages</span></li>
+          </ul>
+          <h3 class="sub-label">Tech stack</h3>
+          <ul class="tags" id="skill-tags"></ul>
+        </div>
+        <div class="panel panel--contact">
+          <h3 class="sub-label">Beschikbaarheid</h3>
+          <dl class="facts">
+            <div><dt>Start</dt><dd>Per direct</dd></div>
+            <div><dt>Uren</dt><dd>32–40 per week</dd></div>
+            <div><dt>Woonplaats</dt><dd>St. Willebrord · ca. 30–35 min naar Tilburg</dd></div>
+            <div><dt>Werkvorm</dt><dd>Hybride richting Tilburg of remote</dd></div>
+            <div><dt>Talen</dt><dd>Nederlands &amp; Engels (goed)</dd></div>
+            <div><dt>Rijbewijs</dt><dd>Ja</dd></div>
+          </dl>
+          <h3 class="sub-label">Contact</h3>
+          <div class="contact">
+            <a class="btn btn--contact" href="mailto:bursie10@icloud.com">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v12H3z M3 7l9 6 9-6" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round"/></svg>
+              <span>bursie10@icloud.com</span>
+            </a>
+            <a class="btn btn--contact" href="tel:+31655177745">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 10.8a15 15 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1z" fill="currentColor"/></svg>
+              <span>+31 6 55 17 77 45</span>
+            </a>
+            <a class="btn btn--contact" href="https://www.linkedin.com/in/andres-van-beers-a277613aa" target="_blank" rel="noopener">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.98 3.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM3 9.5h4V21H3zM9.5 9.5h3.8v1.6h.1c.5-1 1.8-2 3.8-2 4 0 4.8 2.6 4.8 6V21h-4v-5.2c0-1.2 0-2.9-1.8-2.9s-2 1.4-2 2.8V21h-4z" fill="currentColor"/></svg>
+              <span>LinkedIn</span>
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <p>Zelf gebouwd met Claude Code · pure HTML, CSS &amp; JavaScript · alle antwoorden komen uit geverifieerde feiten. <span class="footer__src" id="engine-source"></span></p>
+  </footer>
+
+  <noscript><p class="noscript">Deze pagina werkt het best met JavaScript. Contact: bursie10@icloud.com · +31 6 55 17 77 45</p></noscript>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
