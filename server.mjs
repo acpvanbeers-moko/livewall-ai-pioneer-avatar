@@ -4,7 +4,8 @@
 // - POST /api/chat  -> Anthropic API (als ANTHROPIC_API_KEY gezet is), anders/bij fout de ingebouwde kennis-engine
 // De API-key wordt nooit gelogd of teruggestuurd.
 import { createServer } from 'node:http';
-import { readFile, stat } from 'node:fs/promises';
+import { stat } from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
 import { extname, join, normalize, sep, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { answer, detectLanguage, FACTS_TEXT } from './public/js/knowledge-engine.js';
@@ -26,6 +27,7 @@ const MIME = {
   '.png': 'image/png',
   '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon',
+  '.mp4': 'video/mp4',
   '.txt': 'text/plain; charset=utf-8',
   '.webmanifest': 'application/manifest+json',
 };
@@ -172,19 +174,59 @@ async function serveStatic(req, res, pathname) {
   if (filePath !== PUBLIC_DIR && !filePath.startsWith(PUBLIC_DIR + sep)) {
     return send(res, 403, 'Forbidden', { 'Content-Type': 'text/plain; charset=utf-8' });
   }
+  let info;
   try {
-    const info = await stat(filePath);
+    info = await stat(filePath);
     if (!info.isFile()) throw new Error('not a file');
-    const body = await readFile(filePath);
-    const ext = extname(filePath).toLowerCase();
-    send(res, 200, req.method === 'HEAD' ? undefined : body, {
-      'Content-Type': MIME[ext] || 'application/octet-stream',
-      'Content-Length': body.length,
-      'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=3600',
-    });
   } catch {
-    send(res, 404, 'Not found', { 'Content-Type': 'text/plain; charset=utf-8' });
+    return send(res, 404, 'Not found', { 'Content-Type': 'text/plain; charset=utf-8' });
   }
+  const ext = extname(filePath).toLowerCase();
+  const size = info.size;
+  const headers = {
+    'Content-Type': MIME[ext] || 'application/octet-stream',
+    'Cache-Control': ext === '.html' ? 'no-cache' : ext === '.mp4' ? 'public, max-age=86400' : 'public, max-age=3600',
+    'Accept-Ranges': 'bytes',
+    'Last-Modified': info.mtime.toUTCString(),
+  };
+
+  // Range-requests (nodig voor soepel zoeken/streamen van video, vooral in Safari/iOS).
+  let start = 0;
+  let end = size - 1;
+  let status = 200;
+  const range = req.headers.range;
+  if (range && size > 0) {
+    const m = /^bytes=(\d*)-(\d*)$/.exec(String(range).trim());
+    if (m && (m[1] !== '' || m[2] !== '')) {
+      if (m[1] === '') {
+        start = Math.max(0, size - Number(m[2]));
+      } else {
+        start = Number(m[1]);
+        if (m[2] !== '') end = Math.min(Number(m[2]), size - 1);
+      }
+      if (start > end || start >= size) {
+        return send(res, 416, undefined, { ...headers, 'Content-Range': `bytes */${size}` });
+      }
+      status = 206;
+      headers['Content-Range'] = `bytes ${start}-${end}/${size}`;
+    }
+  }
+  headers['Content-Length'] = size === 0 ? 0 : end - start + 1;
+  res.writeHead(status, { ...SECURITY_HEADERS, ...headers });
+  if (req.method === 'HEAD' || size === 0) return res.end();
+  await new Promise((resolve) => {
+    const stream = createReadStream(filePath, { start, end });
+    stream.on('error', () => {
+      res.destroy();
+      resolve();
+    });
+    stream.on('end', resolve);
+    res.on('close', () => {
+      stream.destroy();
+      resolve();
+    });
+    stream.pipe(res);
+  });
 }
 
 export function createAppServer() {

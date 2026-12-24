@@ -8,11 +8,19 @@ import {
   PROFILE,
 } from './knowledge-engine.js';
 import { createSpeech } from './speech.js';
+import { CLIPS, CLIP_BY_ID, PITCH_CLIP_ID, clipForQuestion, createVideoAvatar } from './video-avatar.js';
 
 const $ = (sel) => document.querySelector(sel);
 
 const els = {
   avatar: $('#avatar'),
+  video: $('#avatar-video'),
+  avatarPlay: $('#avatar-play'),
+  clipList: $('#clip-list'),
+  videoControls: $('#video-controls'),
+  videoPlayPause: $('#video-playpause'),
+  videoMute: $('#video-mute'),
+  videoNow: $('#video-now'),
   pitchBtn: $('#pitch-btn'),
   voiceToggle: $('#voice-toggle'),
   voiceState: $('#voice-state'),
@@ -32,67 +40,196 @@ let msgCounter = 0;
 let busy = false;
 let backendAvailable = false;
 let activeReplayId = null;
+let currentTtsId = null;
 
 // ---------------------------------------------------------------------------
-// Voorleesstem
+// Voorleesstem + video-avatar. Nooit tegelijk: video start -> TTS stopt, TTS start -> video stopt.
 // ---------------------------------------------------------------------------
-const speech = createSpeech({ onStateChange: renderSpeechState });
+const speech = createSpeech({ onStateChange: render });
+const avatarVideo = createVideoAvatar({ video: els.video, container: els.avatar, onStateChange: onVideoState });
 
-function renderSpeechState({ speaking, enabled, id } = {}) {
+function render() {
+  const v = avatarVideo.status;
+  const videoActive = v !== 'idle';
+  const speaking = speech.speaking || v === 'playing';
+  const clip = avatarVideo.clip;
+
   els.avatar.dataset.speaking = speaking ? 'true' : 'false';
-  els.stopBtn.hidden = !speaking;
-  els.voiceState.textContent = enabled ? 'Aan' : 'Uit';
-  els.voiceToggle.setAttribute('aria-pressed', String(enabled));
-  els.voiceToggle.classList.toggle('is-off', !enabled);
-  els.pitchBtn.classList.toggle('is-active', Boolean(speaking && id === 'pitch'));
+  els.stopBtn.hidden = !(speech.speaking || videoActive);
+  els.voiceState.textContent = speech.supported ? (speech.enabled ? 'Aan' : 'Uit') : 'n.v.t.';
+  els.voiceToggle.setAttribute('aria-pressed', String(speech.enabled));
+  els.voiceToggle.classList.toggle('is-off', !speech.enabled);
+
+  const ttsId = speech.speaking ? currentTtsId : null;
+  const videoReplayId = videoActive ? avatarVideo.meta.replayId || null : null;
+  els.pitchBtn.classList.toggle('is-active', ttsId === 'pitch' || (videoActive && clip && clip.id === PITCH_CLIP_ID));
+
+  // Video-bediening
+  els.videoControls.hidden = !videoActive;
+  els.avatarPlay.hidden = !(v === 'blocked' || v === 'paused');
+  const isPlaying = v === 'playing' || v === 'loading';
+  els.videoPlayPause.classList.toggle('is-paused', !isPlaying);
+  const ppLabel = isPlaying ? 'Pauzeer de video' : 'Speel de video verder af';
+  els.videoPlayPause.setAttribute('aria-label', ppLabel);
+  els.videoPlayPause.title = isPlaying ? 'Pauzeer' : 'Afspelen';
+  const muted = avatarVideo.muted;
+  els.videoMute.classList.toggle('is-off', muted);
+  els.videoMute.setAttribute('aria-pressed', String(muted));
+  els.videoMute.setAttribute('aria-label', muted ? 'Zet het geluid van de video aan' : 'Zet het geluid van de video uit');
+  els.videoMute.title = muted ? 'Geluid aan' : 'Geluid uit';
+  els.videoNow.textContent = videoActive && clip ? (v === 'blocked' ? `${clip.title} · tik op play` : v === 'paused' ? `${clip.title} · gepauzeerd` : clip.title) : '';
+
+  for (const b of els.clipList.querySelectorAll('[data-clip]')) {
+    const on = Boolean(videoActive && clip && clip.id === b.dataset.clip);
+    b.classList.toggle('is-active', on);
+    b.setAttribute('aria-pressed', String(on));
+  }
 
   if (activeReplayId) {
     const prev = document.querySelector(`[data-replay="${activeReplayId}"]`);
     if (prev) prev.classList.remove('is-playing');
   }
-  activeReplayId = speaking && id ? id : null;
+  activeReplayId = ttsId || videoReplayId;
   if (activeReplayId) {
     const btn = document.querySelector(`[data-replay="${activeReplayId}"]`);
     if (btn) btn.classList.add('is-playing');
   }
 }
 
+
+/** Enige toegang tot TTS: stopt altijd eerst de video. */
+function speakTts(text, { lang = 'nl', id = null, force = false } = {}) {
+  if (!speech.supported || (!speech.enabled && !force) || !text) return false;
+  avatarVideo.stop();
+  currentTtsId = id;
+  speech.speak(text, { lang, id, force });
+  render();
+  return true;
+}
+
+/**
+ * Speel een clip af. Synchroon aanroepen in het klikpad (geen await ervoor), zodat het geluid mag.
+ * meta.fallbackText wordt voorgelezen als de video niet kan laden.
+ */
+function playClip(id, meta = {}) {
+  if (!avatarVideo.supported || !CLIP_BY_ID.has(id)) return false;
+  speech.stop();
+  currentTtsId = null;
+  const ok = avatarVideo.play(id, meta);
+  render();
+  return ok;
+}
+
+function stopAll() {
+  speech.stop();
+  avatarVideo.stop();
+  render();
+}
+
+function onVideoState(state = {}) {
+  if (state.reason === 'error') {
+    const failed = state.failed || {};
+    const fb = failed.meta && failed.meta.fallbackText;
+    if (fb && speech.supported && (speech.enabled || failed.meta.forceVoice)) {
+      els.hint.textContent = 'De video kon niet laden; ik lees het antwoord voor.';
+      speakTts(fb, { lang: 'nl', id: failed.meta.replayId || null, force: Boolean(failed.meta.forceVoice) });
+      return;
+    }
+    els.hint.textContent = 'De video kon niet laden. Het antwoord staat in de chat.';
+  } else if (state.status === 'blocked') {
+    els.hint.textContent = 'Tik op de play-knop in het portret om de video met geluid te starten.';
+  } else if (state.status === 'playing' && /video/.test(els.hint.textContent)) {
+    els.hint.textContent = '';
+  }
+  render();
+}
+
 if (!speech.supported) {
-  els.hint.textContent = 'Voorlezen wordt niet ondersteund in deze browser. De chat werkt gewoon.';
+  els.hint.textContent = 'Voorlezen wordt niet ondersteund in deze browser. De video’s en de chat werken gewoon.';
   els.voiceToggle.disabled = true;
-  els.voiceState.textContent = 'n.v.t.';
-  els.pitchBtn.querySelector('span').textContent = 'Lees mijn pitch';
+}
+if (!avatarVideo.supported) {
+  els.clipList.hidden = true;
+  if (!speech.supported) els.pitchBtn.querySelector('span').textContent = 'Lees mijn pitch';
 }
 
 els.voiceToggle.addEventListener('click', () => {
   const on = speech.toggle();
-  els.hint.textContent = on ? 'Voorleesstem staat aan: antwoorden worden hardop voorgelezen.' : 'Voorleesstem staat uit.';
+  if (!on) avatarVideo.stop();
+  els.hint.textContent = on
+    ? 'Voorleesstem staat aan: antwoorden worden hardop voorgelezen of als video afgespeeld.'
+    : 'Voorleesstem staat uit. Video’s kun je nog steeds starten met de clipknoppen.';
+  render();
 });
 
-els.stopBtn.addEventListener('click', () => speech.stop());
+els.stopBtn.addEventListener('click', stopAll);
 
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && speech.speaking) speech.stop();
+  if (e.key === 'Escape' && (speech.speaking || avatarVideo.active)) stopAll();
 });
 
-els.pitchBtn.addEventListener('click', () => {
-  if (speech.speaking && activeReplayId === 'pitch') {
-    speech.stop();
-    return;
-  }
+els.videoPlayPause.addEventListener('click', () => {
+  avatarVideo.toggle();
+  render();
+});
+els.avatarPlay.addEventListener('click', () => {
+  speech.stop();
+  avatarVideo.resume();
+  render();
+});
+els.videoMute.addEventListener('click', () => {
+  avatarVideo.toggleMuted();
+  render();
+});
+
+function ensurePitchMessage() {
   if (!document.querySelector('[data-replay="pitch"]') && !els.log.querySelector('.msg--pitch')) {
-    addMessage('bot', PITCH.nl, { lang: 'nl', label: 'Pitch', replayId: 'pitch' });
+    addMessage('bot', PITCH.nl, { lang: 'nl', label: 'Pitch', replayId: 'pitch', clipId: PITCH_CLIP_ID });
     els.log.lastElementChild.classList.add('msg--pitch');
   }
-  if (speech.supported) {
+}
+
+els.pitchBtn.addEventListener('click', () => {
+  // Al bezig met de pitch? Dan is deze knop een stopknop.
+  if ((speech.speaking && currentTtsId === 'pitch') || (avatarVideo.active && avatarVideo.clip && avatarVideo.clip.id === PITCH_CLIP_ID)) {
+    stopAll();
+    return;
+  }
+  // Eerst (synchroon) de video starten, daarna pas de DOM bijwerken.
+  const started = playClip(PITCH_CLIP_ID, { replayId: 'pitch', fallbackText: PITCH.nl, forceVoice: true });
+  ensurePitchMessage();
+  if (!started && speech.supported) {
     if (!speech.enabled) speech.setEnabled(true);
-    speech.speak(PITCH.nl, { lang: 'nl', id: 'pitch' });
+    speakTts(PITCH.nl, { lang: 'nl', id: 'pitch' });
   }
 });
 
 function speakReply(text, lang, id) {
-  if (!speech.supported || !speech.enabled) return;
-  speech.speak(toSpeech(text, lang), { lang, id });
+  speakTts(toSpeech(text, lang), { lang, id });
+}
+
+function renderClips() {
+  for (const c of CLIPS) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'clip';
+    b.dataset.clip = c.id;
+    b.setAttribute('aria-pressed', 'false');
+    b.setAttribute('aria-label', `Speel videoclip: ${c.title}`);
+    b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>';
+    b.append(document.createTextNode(c.label));
+    b.addEventListener('click', () => {
+      if (avatarVideo.active && avatarVideo.clip && avatarVideo.clip.id === c.id) {
+        avatarVideo.toggle();
+        render();
+        return;
+      }
+      // Handmatig gekozen: altijd afspelen, ook als de voorleesstem uit staat.
+      const replayId = c.id === PITCH_CLIP_ID && document.querySelector('[data-replay="pitch"]') ? 'pitch' : null;
+      playClip(c.id, { replayId });
+    });
+    els.clipList.appendChild(b);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -130,7 +267,7 @@ function scrollToEnd() {
   els.log.scrollTo({ top: els.log.scrollHeight, behavior: 'smooth' });
 }
 
-function addMessage(role, text, { lang = 'nl', label = '', replayId = null, suggestions = [] } = {}) {
+function addMessage(role, text, { lang = 'nl', label = '', replayId = null, suggestions = [], clipId = null } = {}) {
   const id = replayId || `m${++msgCounter}`;
   const wrap = document.createElement('div');
   wrap.className = `msg msg--${role}`;
@@ -154,22 +291,28 @@ function addMessage(role, text, { lang = 'nl', label = '', replayId = null, sugg
   if (role === 'bot') {
     const tools = document.createElement('div');
     tools.className = 'msg__tools';
-    if (speech.supported) {
+    const hasClip = Boolean(clipId && avatarVideo.supported);
+    if (speech.supported || hasClip) {
       const replay = document.createElement('button');
       replay.type = 'button';
       replay.className = 'icon-btn';
       replay.dataset.replay = id;
-      const replayLabel = lang === 'en' ? 'Read this answer aloud' : 'Lees dit antwoord voor';
+      if (hasClip) replay.dataset.clip = clipId;
+      const replayLabel = hasClip ? 'Speel de video bij dit antwoord af' : lang === 'en' ? 'Read this answer aloud' : 'Lees dit antwoord voor';
       replay.setAttribute('aria-label', replayLabel);
       replay.title = replayLabel;
       replay.innerHTML =
         '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4zm12.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4z" fill="currentColor"/></svg>';
       replay.addEventListener('click', () => {
-        if (speech.speaking && activeReplayId === id) {
-          speech.stop();
+        if (activeReplayId === id && (speech.speaking || avatarVideo.active)) {
+          stopAll();
           return;
         }
-        speech.speak(id === 'pitch' ? text : toSpeech(text, lang), { lang, id, force: true });
+        if (hasClip) {
+          playClip(clipId, { replayId: id, fallbackText: id === 'pitch' ? text : toSpeech(text, lang), forceVoice: true });
+          return;
+        }
+        speakTts(id === 'pitch' ? text : toSpeech(text, lang), { lang, id, force: true });
       });
       tools.appendChild(replay);
     }
@@ -178,7 +321,7 @@ function addMessage(role, text, { lang = 'nl', label = '', replayId = null, sugg
       chip.type = 'button';
       chip.className = 'chip chip--small';
       chip.textContent = s.label;
-      chip.addEventListener('click', () => ask(s.question, { intentId: s.id, lang }));
+      chip.addEventListener('click', () => askWithClip(s.question, { intentId: s.id, lang }));
       tools.appendChild(chip);
     }
     if (tools.childElementCount) wrap.appendChild(tools);
@@ -228,7 +371,8 @@ async function ask(question, opts = {}) {
   if (!q || busy) return;
   busy = true;
   els.form.classList.add('is-busy');
-  speech.stop();
+  // Een clip die al in het klikpad gestart is, laten we doorspelen; anders alles stoppen.
+  if (!opts.clipId) stopAll();
 
   const lang = opts.lang && !opts.intentId ? opts.lang : detectLanguage(q);
   addMessage('user', q, { lang: opts.intentId ? opts.lang || 'nl' : lang });
@@ -241,19 +385,35 @@ async function ask(question, opts = {}) {
   await new Promise((r) => setTimeout(r, wait));
 
   typing.remove();
-  const id = addMessage('bot', reply.text, { lang: reply.lang, suggestions: reply.suggestions || [] });
-  speakReply(reply.text, reply.lang, id);
+  const id = addMessage('bot', reply.text, { lang: reply.lang, suggestions: reply.suggestions || [], clipId: opts.clipId || null, replayId: opts.replayId || null });
+  if (!opts.clipId) speakReply(reply.text, reply.lang, id);
   if (els.source) els.source.textContent = reply.source === 'anthropic' ? '· Live model + geverifieerde feiten' : '';
 
   busy = false;
   els.form.classList.remove('is-busy');
 }
 
+/**
+ * Klikpad voor startvragen, chips en getypte vragen: start de video synchroon (met geluid),
+ * en toon daarna het chatantwoord. Zonder clip of met voorleesstem uit: gewone flow (TTS).
+ */
+function askWithClip(question, opts = {}) {
+  if (busy) return;
+  const match = speech.enabled && avatarVideo.supported ? clipForQuestion(question, opts) : null;
+  if (match) {
+    const replayId = `m${++msgCounter}`;
+    playClip(match.clip.id, { replayId, fallbackText: toSpeech(match.text, 'nl') });
+    ask(question, { intentId: match.intentId, lang: 'nl', clipId: match.clip.id, replayId });
+    return;
+  }
+  ask(question, opts);
+}
+
 els.form.addEventListener('submit', (e) => {
   e.preventDefault();
   const q = els.input.value;
   els.input.value = '';
-  ask(q);
+  askWithClip(q);
 });
 
 // ---------------------------------------------------------------------------
@@ -265,7 +425,7 @@ function renderStarters() {
     b.type = 'button';
     b.className = 'chip';
     b.textContent = s.label;
-    b.addEventListener('click', () => ask(s.label, { intentId: s.id, lang: 'nl' }));
+    b.addEventListener('click', () => askWithClip(s.label, { intentId: s.id, lang: 'nl' }));
     els.starters.appendChild(b);
   }
 }
@@ -310,6 +470,8 @@ async function detectBackend() {
 }
 
 renderStarters();
+renderClips();
 renderProof();
+render();
 addMessage('bot', GREETING.nl, { lang: 'nl' });
 detectBackend();

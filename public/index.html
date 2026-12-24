@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Andres van Beers · AI Pioneer bij Livewall</title>
-  <meta name="description" content="Interactieve sollicitatie van Andres van Beers voor de rol AI Pioneer bij Livewall in Tilburg. Stel vragen, luister naar de pitch, bekijk het bewijs.">
+  <meta name="description" content="Interactieve sollicitatie van Andres van Beers voor de rol AI Pioneer bij Livewall in Tilburg. Stel vragen, bekijk de pitch, bekijk het bewijs.">
   <meta name="theme-color" content="#0d1014">
   <meta property="og:title" content="Andres van Beers · AI Pioneer bij Livewall">
   <meta property="og:description" content="Van vaag idee naar werkend prototype, met tests die aantonen dat het klopt.">
@@ -38,6 +38,10 @@
         <div class="avatar__ring" aria-hidden="true"></div>
         <div class="avatar__ring avatar__ring--2" aria-hidden="true"></div>
         <img class="avatar__img" src="images/andres-portrait.jpg" width="1004" height="1186" alt="Portret van Andres van Beers" decoding="async" fetchpriority="high">
+        <video class="avatar__video" id="avatar-video" poster="images/andres-portrait.jpg" playsinline webkit-playsinline preload="metadata" disablepictureinpicture aria-label="Video van Andres van Beers"></video>
+        <button type="button" class="avatar__play" id="avatar-play" aria-label="Speel de video af met geluid" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>
+        </button>
         <div class="wave" aria-hidden="true">
           <span></span><span></span><span></span><span></span><span></span><span></span><span></span>
         </div>
@@ -48,20 +52,34 @@
         <h1 id="stage-title" class="stage__title">Van vaag idee naar iets dat werkt. <span class="muted">En meten of het klopt.</span></h1>
         <p class="stage__lede">22+ jaar ondernemer. Ca. 2 jaar hands-on met taalmodellen. Ik bouw en test AI-toepassingen met evaluaties en tests.</p>
 
-        <div class="controls" role="group" aria-label="Voorleesstem">
+        <div class="controls" role="group" aria-label="Pitch, voorleesstem en stoppen">
           <button type="button" class="btn btn--primary" id="pitch-btn">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>
-            <span>Luister naar mijn pitch</span>
+            <span>Bekijk mijn pitch</span>
           </button>
           <button type="button" class="btn btn--ghost" id="voice-toggle" aria-pressed="true">
             <svg viewBox="0 0 24 24" aria-hidden="true" class="icon-on"><path d="M4 9v6h4l5 4V5L8 9H4zm12.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z" fill="currentColor"/></svg>
             <svg viewBox="0 0 24 24" aria-hidden="true" class="icon-off"><path d="M4 9v6h4l5 4V5L8 9H4zm15.6 3 2.1-2.1-1.4-1.4-2.1 2.1-2.1-2.1-1.4 1.4 2.1 2.1-2.1 2.1 1.4 1.4 2.1-2.1 2.1 2.1 1.4-1.4z" fill="currentColor"/></svg>
             <span>Voorleesstem: <strong id="voice-state">Aan</strong></span>
           </button>
-          <button type="button" class="btn btn--stop" id="stop-btn" hidden>
+          <button type="button" class="btn btn--stop" id="stop-btn" aria-label="Stop video en voorlezen (Esc)" hidden>
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5" fill="currentColor"/></svg>
             <span>Stop</span>
           </button>
+        </div>
+        <div class="clipbar">
+          <div class="clips" id="clip-list" role="group" aria-label="Videoclips van Andres"></div>
+          <div class="video-controls" id="video-controls" role="group" aria-label="Videobediening" hidden>
+            <button type="button" class="icon-btn icon-btn--lg" id="video-playpause" aria-label="Pauzeer de video" title="Pauzeer">
+              <svg viewBox="0 0 24 24" aria-hidden="true" class="icon-pause"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" fill="currentColor"/></svg>
+              <svg viewBox="0 0 24 24" aria-hidden="true" class="icon-play"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>
+            </button>
+            <button type="button" class="icon-btn icon-btn--lg" id="video-mute" aria-label="Zet het geluid van de video uit" aria-pressed="false" title="Geluid uit">
+              <svg viewBox="0 0 24 24" aria-hidden="true" class="icon-on"><path d="M4 9v6h4l5 4V5L8 9H4zm12.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z" fill="currentColor"/></svg>
+              <svg viewBox="0 0 24 24" aria-hidden="true" class="icon-off"><path d="M4 9v6h4l5 4V5L8 9H4zm15.6 3 2.1-2.1-1.4-1.4-2.1 2.1-2.1-2.1-1.4 1.4 2.1 2.1-2.1 2.1 1.4 1.4 2.1-2.1 2.1 2.1 1.4-1.4z" fill="currentColor"/></svg>
+            </button>
+            <span class="video-controls__now" id="video-now" aria-live="polite"></span>
+          </div>
         </div>
         <p class="hint" id="speech-hint" role="status" aria-live="polite"></p>
       </div>

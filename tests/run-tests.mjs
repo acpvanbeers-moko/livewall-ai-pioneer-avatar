@@ -374,7 +374,7 @@ group('Consistentie HTML · JS · CSS', () => {
     has(html, 'width=device-width, initial-scale=1');
   });
   test('voorleesknoppen aanwezig: pitch, aan/uit, stop', () => {
-    has(html, 'Luister naar mijn pitch', 'id="voice-toggle"', 'aria-pressed', 'id="stop-btn"');
+    has(html, 'Bekijk mijn pitch', 'id="pitch-btn"', 'id="voice-toggle"', 'aria-pressed', 'id="stop-btn"');
   });
   test('alle suggestie-ids hebben labels en vragen in NL en EN', () => {
     for (const id of ALL_INTENT_IDS) {
@@ -384,6 +384,7 @@ group('Consistentie HTML · JS · CSS', () => {
   });
   test('alle modules parsen (dynamische import)', async () => {
     await import('../public/js/speech.js');
+    await import('../public/js/video-avatar.js');
     await import('../server.mjs');
   });
 });
@@ -402,6 +403,114 @@ group('Asset-build', () => {
     assert.ok(buf.length > 100 * 1024, `grootte ${buf.length}`);
     const sha = (b) => createHash('sha256').update(b).digest('hex');
     assert.equal(sha(buf), sha(decodePortrait()));
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 8b. Video-avatar: 5 clips, byte-exact met de base64-bron, en correct gekoppeld
+// ---------------------------------------------------------------------------
+group('Video-avatar', () => {
+  const EXPECTED = [
+    // [bestand, bytes, sha256, clip-id, trigger, intentId]
+    ['clip1-intro.mp4', 9500578, '8d6ef3321035db505e06b431313d01a88861d65872ae04b6f7c4052c0fd5b961', 'intro', 'pitch', null],
+    ['clip2-waarom-livewall.mp4', 5990992, 'b8b18683127919551657e57475865d2a479c151969d0c3d9a44b08513954e7c4', 'why_livewall', 'starter', 'why_livewall'],
+    ['clip3-wat-gebouwd.mp4', 9547798, '5760f8fdc90e07e4e74f342545e2d1b5f6e03992985531a1216257469a2fbfe1', 'built', 'starter', 'built'],
+    ['clip4-ondernemerschap.mp4', 6009423, 'ee668296ddbd13dc4d47ddcff311a4bd5abafb6cedaa1a2b62016082ea1f55f7', 'entrepreneurship', 'starter', 'entrepreneurship'],
+    ['clip5-beschikbaarheid.mp4', 6517569, '400e584172104332dd117b90c6626b33a1eaf5897724ff058625c5b313237b06', 'availability', 'starter', 'availability'],
+  ];
+  const sha = (b) => createHash('sha256').update(b).digest('hex');
+
+  for (const [file, bytes, hash] of EXPECTED) {
+    test(`${file}: bestaat, geldige MP4 (ftyp), ${bytes} bytes, byte-exact gelijk aan assets/videos/${file}.b64`, () => {
+      const p = join(ROOT, 'public', 'videos', file);
+      assert.ok(existsSync(p), `${p} bestaat`);
+      const buf = readFileSync(p);
+      assert.equal(buf.subarray(4, 8).toString('latin1'), 'ftyp', 'ftyp-box op bytes 4..8');
+      assert.equal(buf.length, bytes, 'bestandsgrootte');
+      assert.equal(sha(buf), hash, 'sha256');
+      const src = join(ROOT, 'assets', 'videos', `${file}.b64`);
+      assert.ok(existsSync(src), `${src} bestaat`);
+      const decoded = Buffer.from(readFileSync(src, 'utf8').replace(/\s+/g, ''), 'base64');
+      assert.ok(decoded.equals(buf), 'gedecodeerde base64 is byte-voor-byte gelijk');
+    });
+  }
+
+  test('ensure-assets herstelt/verifieert de 5 video\'s', async () => {
+    const { ensureVideos, VIDEO_FILES, verifyMp4 } = await import('../scripts/ensure-assets.mjs');
+    assert.deepEqual(VIDEO_FILES, EXPECTED.map((e) => e[0]));
+    const res = ensureVideos({ log: () => {} });
+    assert.deepEqual(res.map((r) => r.name), VIDEO_FILES);
+    for (const r of res) assert.ok(['ok', 'missing', 'mismatch', 'no-source'].includes(r.status), r.status);
+    assert.throws(() => verifyMp4(Buffer.alloc(2 * 1024 * 1024), 'nul-bytes'), /ftyp/);
+    const tiny = Buffer.alloc(64);
+    tiny.write('ftyp', 4, 'latin1');
+    assert.throws(() => verifyMp4(tiny, 'te klein'), /te klein/);
+  });
+
+  test('koppeltabel: pitch -> clip1, de 4 startintenties -> clip2..5', async () => {
+    const { CLIPS, CLIP_BY_INTENT, PITCH_CLIP_ID } = await import('../public/js/video-avatar.js');
+    assert.deepEqual(
+      CLIPS.map((c) => [c.src, c.id, c.trigger, c.intentId]),
+      EXPECTED.map(([file, , , id, trigger, intentId]) => [`videos/${file}`, id, trigger, intentId]),
+    );
+    assert.equal(PITCH_CLIP_ID, 'intro');
+    assert.equal(CLIPS.find((c) => c.id === PITCH_CLIP_ID).src, 'videos/clip1-intro.mp4');
+    // Elke startvraag heeft precies één clip; de 4 starter-intents zijn exact de 4 gekoppelde intents.
+    assert.deepEqual([...CLIP_BY_INTENT.keys()].sort(), STARTERS.map((s) => s.id).sort());
+    for (const c of CLIPS) assert.ok(existsSync(join(ROOT, 'public', c.src)), c.src);
+    assert.deepEqual(CLIPS.map((c) => c.label), ['Intro', 'Waarom Livewall?', 'Wat gebouwd?', 'Ondernemerschap', 'Beschikbaarheid']);
+  });
+
+  test('NL-startvragen en vrije NL-varianten -> clip; Engels en overige vragen -> geen clip (TTS)', async () => {
+    const { clipForQuestion } = await import('../public/js/video-avatar.js');
+    const expected = { why_livewall: 'videos/clip2-waarom-livewall.mp4', built: 'videos/clip3-wat-gebouwd.mp4', entrepreneurship: 'videos/clip4-ondernemerschap.mp4', availability: 'videos/clip5-beschikbaarheid.mp4' };
+    for (const s of STARTERS) {
+      assert.equal(clipForQuestion(s.label, { intentId: s.id, lang: 'nl' })?.clip.src, expected[s.id], s.label);
+      assert.equal(clipForQuestion(s.label)?.clip.src, expected[s.id], `getypt: ${s.label}`);
+    }
+    for (const [q, id] of [['Waarom Livewall?', 'why_livewall'], ['Wat heb je gebouwd?', 'built'], ['Hoe helpt je ondernemerschap?', 'entrepreneurship'], ['Wanneer ben je beschikbaar?', 'availability']]) {
+      assert.equal(clipForQuestion(q)?.clip.src, expected[id], q);
+    }
+    for (const q of ['What did you build?', 'Why Livewall?', 'Availability?', 'Hoe kan ik je bereiken?', 'Wat is je favoriete pizza?', 'Heb je ervaring met Kubernetes?', 'Vertel eens iets over jezelf']) {
+      assert.equal(clipForQuestion(q), null, q);
+    }
+    for (const s of STARTERS) assert.equal(clipForQuestion(s.label, { intentId: s.id, lang: 'en' }), null, `EN-chip ${s.id}`);
+  });
+
+  test('HTML: <video id="avatar-video"> in .avatar, boven het portret, playsinline + preload=metadata, geen controls', () => {
+    const html = read('public/index.html');
+    const avatar = html.slice(html.indexOf('id="avatar"'), html.indexOf('class="stage__body"'));
+    const tag = (avatar.match(/<video\b[^>]*>/) || [''])[0];
+    assert.ok(tag, 'video-tag in de avatar-container');
+    has(tag, 'id="avatar-video"', 'poster="images/andres-portrait.jpg"', /\splaysinline[\s>]/, 'webkit-playsinline', 'preload="metadata"');
+    hasNot(tag, /\scontrols[\s=>]/, /\sautoplay/, /\smuted/);
+    assert.ok(avatar.indexOf('<img') < avatar.indexOf('<video'), 'video staat na (boven) het portret');
+    has(html, 'id="clip-list"', 'id="video-playpause"', 'id="video-mute"', 'id="avatar-play"', 'aria-label="Speel de video af met geluid"');
+  });
+
+  test('CSS: video met dezelfde framing als het portret, crossfade en reduced motion', () => {
+    const css = read('public/css/styles.css');
+    const rule = css.slice(css.indexOf('.avatar__video {'), css.indexOf('}', css.indexOf('.avatar__video {')));
+    has(rule, 'object-fit: cover', 'object-position: 50% 20%', 'border-radius: 50%', 'opacity: 0', 'transition');
+    has(css, '.avatar:not([data-video="idle"]) .avatar__video', 'prefers-reduced-motion');
+  });
+
+  test('JS: play() synchroon in het klikpad, unmuted, TTS en video sluiten elkaar uit', () => {
+    const app = read('public/js/app.js');
+    const va = read('public/js/video-avatar.js');
+    has(va, 'video.muted = false', 'video.play()', "'NotAllowedError'", "'blocked'", "addEventListener('ended'", "addEventListener('error'");
+    // pitchknop -> intro-clip, starters/chips/getypte vragen -> askWithClip
+    has(app, "playClip(PITCH_CLIP_ID", "askWithClip(s.label, { intentId: s.id, lang: 'nl' })", 'askWithClip(q)', 'clipForQuestion(');
+    // Geen await tussen klik en play(): askWithClip en playClip zijn synchroon.
+    hasNot(app, /async function (askWithClip|playClip)/);
+    const playClipFn = app.slice(app.indexOf('function playClip'), app.indexOf('function stopAll'));
+    has(playClipFn, 'speech.stop()', 'avatarVideo.play(');
+    const speakFn = app.slice(app.indexOf('function speakTts'), app.indexOf('function playClip'));
+    has(speakFn, 'avatarVideo.stop()', 'speech.speak(');
+    // speechSynthesis alleen via speakTts (dat de video stopt)
+    assert.equal((app.match(/speech\.speak\(/g) || []).length, 1, 'precies één speech.speak-aanroep');
+    // Escape en Stop stoppen ook de video; data-speaking volgt video én TTS
+    has(app, "e.key === 'Escape'", 'stopAll', "speech.speaking || v === 'playing'", 'dataset.speaking');
   });
 });
 
@@ -429,6 +538,26 @@ group('Server smoke test', () => {
         assert.ok(res.headers.get('content-type').startsWith(type), `${p}: ${res.headers.get('content-type')}`);
         await res.arrayBuffer();
       }
+
+      res = await fetch(`${base}/videos/clip1-intro.mp4`, { method: 'HEAD' });
+      assert.equal(res.status, 200);
+      assert.equal(res.headers.get('content-type'), 'video/mp4');
+      assert.equal(res.headers.get('accept-ranges'), 'bytes');
+      assert.equal(res.headers.get('content-length'), '9500578');
+      res = await fetch(`${base}/videos/clip2-waarom-livewall.mp4`, { headers: { range: 'bytes=0-11' } });
+      assert.equal(res.status, 206);
+      assert.equal(res.headers.get('content-type'), 'video/mp4');
+      assert.equal(res.headers.get('content-range'), 'bytes 0-11/5990992');
+      const head = Buffer.from(await res.arrayBuffer());
+      assert.equal(head.length, 12);
+      assert.equal(head.subarray(4, 8).toString('latin1'), 'ftyp');
+      res = await fetch(`${base}/videos/clip2-waarom-livewall.mp4`, { headers: { range: 'bytes=-4' } });
+      assert.equal(res.status, 206);
+      assert.equal(res.headers.get('content-range'), 'bytes 5990988-5990991/5990992');
+      await res.arrayBuffer();
+      res = await fetch(`${base}/videos/clip2-waarom-livewall.mp4`, { headers: { range: 'bytes=99999999-' } });
+      assert.equal(res.status, 416);
+      await res.arrayBuffer();
 
       res = await fetch(`${base}/api/chat`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ message: 'Wat heb je concreet al gebouwd en getest?' }) });
       assert.equal(res.status, 200);
