@@ -237,14 +237,14 @@ group('Eerlijke, gegronde fallback', () => {
 group('Geverifieerde cijfers & contactgegevens', () => {
   const html = read('public/index.html');
   test('contactgegevens exact', () => {
-    assert.equal(CONTACT.email, 'bursie10@icloud.com');
+    assert.equal(CONTACT.email, 'acpvanbeers@gmail.com');
     assert.equal(CONTACT.phone, '+31 6 55 17 77 45');
     assert.equal(CONTACT.phoneHref, 'tel:+31655177745');
     assert.equal(CONTACT.linkedin, 'https://www.linkedin.com/in/andres-van-beers-a277613aa');
     assert.equal(SIGNOFFLINK_URL, 'https://signofflink-demo.onrender.com');
   });
   test('contactknoppen en SignOffLink staan in de HTML', () => {
-    has(html, 'href="mailto:bursie10@icloud.com"', 'href="tel:+31655177745"', 'href="https://www.linkedin.com/in/andres-van-beers-a277613aa"', 'href="https://signofflink-demo.onrender.com"');
+    has(html, 'href="mailto:acpvanbeers@gmail.com"', 'href="tel:+31655177745"', 'href="https://www.linkedin.com/in/andres-van-beers-a277613aa"', 'href="https://signofflink-demo.onrender.com"');
   });
   test('kerncijfers in de HTML', () => {
     has(html, '121/121', '54% → 77%', '<strong>176</strong>', 'Per direct', '32–40 per week', 'St. Willebrord', 'Hybride richting Tilburg of remote', 'apr 2003 – eind 2025', 'nov 2025 – nov 2026');

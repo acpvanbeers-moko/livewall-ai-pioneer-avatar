@@ -3,7 +3,7 @@
 // Pure ES-module: draait in de browser (statische site) én in Node (server + tests).
 
 export const CONTACT = Object.freeze({
-  email: 'bursie10@icloud.com',
+  email: 'acpvanbeers@gmail.com',
   phone: '+31 6 55 17 77 45',
   phoneHref: 'tel:+31655177745',
   linkedin: 'https://www.linkedin.com/in/andres-van-beers-a277613aa',
