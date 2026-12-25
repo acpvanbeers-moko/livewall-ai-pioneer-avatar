@@ -20,7 +20,7 @@ public/                 statische site (deploybaar als map)
   images/andres-portrait.jpg   (wordt gegenereerd door de build)
   videos/clip1..5-*.mp4        avatarvideo's (hersteld/geverifieerd door de build)
 assets/andres-portrait.jpg.b64 bron van het portret
-assets/videos/*.mp4.b64        bron van de 5 video's
+assets/videos/parts/*/*.b64.partNN  bron van de 5 video's (base64, opgedeeld in delen)
 scripts/ensure-assets.mjs     build: schrijft en verifieert portret en video's
 server.mjs              optionele server: statisch + /healthz + /api/chat
 tests/run-tests.mjs     geautomatiseerde tests
@@ -45,7 +45,7 @@ In het ronde avatarframe ligt een `<video id="avatar-video">` boven het portret 
 - Video en voorleesstem spelen nooit tegelijk. Stop en Escape stoppen allebei. Met de voorleesstem uit worden antwoorden alleen getoond; de clipknoppen onder de avatar starten een video altijd handmatig.
 - De koppeltabel staat in `public/js/video-avatar.js` (`CLIPS`).
 
-**Base64-assets:** de GitHub-repo bewaart binaire bestanden als base64-tekst, net als het portret. `npm run build` decodeert `assets/videos/<naam>.mp4.b64` naar `public/videos/<naam>.mp4` als het bestand ontbreekt of de sha256 afwijkt, en controleert de `ftyp`-box en de minimale grootte. Ontbreekt een `.b64`-bron maar staat er een geldige MP4, dan wordt die MP4 geaccepteerd. De MP4's worden nooit opnieuw gecodeerd. `server.mjs` serveert `.mp4` als `video/mp4`, met Range-requests.
+**Base64-assets:** de GitHub-repo bewaart binaire bestanden als base64-tekst, net als het portret. `npm run build` voegt de delen `assets/videos/parts/<naam>/<naam>.mp4.b64.partNN` samen (of leest `assets/videos/<naam>.mp4.b64`) en decodeert ze naar `public/videos/<naam>.mp4` als het bestand ontbreekt of de sha256 afwijkt, en controleert de `ftyp`-box en de minimale grootte. Ontbreekt een `.b64`-bron maar staat er een geldige MP4, dan wordt die MP4 geaccepteerd. De MP4's worden nooit opnieuw gecodeerd. `server.mjs` serveert `.mp4` als `video/mp4`, met Range-requests.
 
 ## Lokaal draaien
 

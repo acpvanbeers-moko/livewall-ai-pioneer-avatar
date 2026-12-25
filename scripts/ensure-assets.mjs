@@ -1,7 +1,7 @@
 // Zorgt dat public/images/andres-portrait.jpg en de 5 avatarvideo's in public/videos/
 // bestaan en exact overeenkomen met hun base64-bron in assets/. Alleen Node built-ins.
 // De MP4's worden nooit opnieuw gecodeerd: alleen 1-op-1 gedecodeerd en geverifieerd.
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
@@ -33,9 +33,30 @@ export function verifyJpeg(buf, label) {
   if (buf.length <= MIN_BYTES) throw new Error(`${label}: te klein (${buf.length} bytes, verwacht > ${MIN_BYTES})`);
 }
 
+/**
+ * Leest de base64-bron van een video: ofwel assets/videos/<naam>.b64,
+ * ofwel de delen assets/videos/parts/<naam>/<naam>.b64.partNN (in volgorde samengevoegd).
+ * De delen bestaan omdat de GitHub-koppeling alleen tekstbestanden tot ~2 MB per aanroep kan schrijven.
+ * @returns {string|null} base64-tekst, of null als er geen bron is.
+ */
+export function readVideoSourceB64(name) {
+  const single = join(VIDEO_SRC_DIR, `${name}.b64`);
+  if (existsSync(single)) return readFileSync(single, 'utf8');
+  const dir = join(VIDEO_SRC_DIR, 'parts', name);
+  if (!existsSync(dir)) return null;
+  const prefix = `${name}.b64.part`;
+  const parts = readdirSync(dir).filter((f) => f.startsWith(prefix)).sort();
+  if (!parts.length) return null;
+  parts.forEach((part, i) => {
+    if (Number(part.slice(prefix.length)) !== i) throw new Error(`assets/videos/parts/${name}: deel ${String(i).padStart(2, '0')} ontbreekt`);
+  });
+  return parts.map((part) => readFileSync(join(dir, part), 'utf8')).join('');
+}
+
 export function decodeVideo(name) {
-  const b64 = readFileSync(join(VIDEO_SRC_DIR, `${name}.b64`), 'utf8').replace(/\s+/g, '');
-  return Buffer.from(b64, 'base64');
+  const src = readVideoSourceB64(name);
+  if (src === null) throw new Error(`assets/videos/${name}.b64 (of delen) bestaat niet`);
+  return Buffer.from(src.replace(/\s+/g, ''), 'base64');
 }
 
 export function verifyMp4(buf, label) {
@@ -46,13 +67,12 @@ export function verifyMp4(buf, label) {
 export function ensureVideos({ log = console.log } = {}) {
   const results = [];
   for (const name of VIDEO_FILES) {
-    const src = join(VIDEO_SRC_DIR, `${name}.b64`);
     const dest = join(VIDEO_DEST_DIR, name);
     const destLabel = `public/videos/${name}`;
     let status;
-    if (!existsSync(src)) {
+    if (readVideoSourceB64(name) === null) {
       // Geen base64-bron: accepteer een bestaande, geldige MP4.
-      if (!existsSync(dest)) throw new Error(`${destLabel} ontbreekt en assets/videos/${name}.b64 bestaat niet`);
+      if (!existsSync(dest)) throw new Error(`${destLabel} ontbreekt en er is geen base64-bron (assets/videos/${name}.b64 of parts/)`);
       verifyMp4(readFileSync(dest), destLabel);
       status = 'no-source';
     } else {

@@ -421,16 +421,17 @@ group('Video-avatar', () => {
   const sha = (b) => createHash('sha256').update(b).digest('hex');
 
   for (const [file, bytes, hash] of EXPECTED) {
-    test(`${file}: bestaat, geldige MP4 (ftyp), ${bytes} bytes, byte-exact gelijk aan assets/videos/${file}.b64`, () => {
+    test(`${file}: bestaat, geldige MP4 (ftyp), ${bytes} bytes, byte-exact gelijk aan de base64-bron`, async () => {
       const p = join(ROOT, 'public', 'videos', file);
       assert.ok(existsSync(p), `${p} bestaat`);
       const buf = readFileSync(p);
       assert.equal(buf.subarray(4, 8).toString('latin1'), 'ftyp', 'ftyp-box op bytes 4..8');
       assert.equal(buf.length, bytes, 'bestandsgrootte');
       assert.equal(sha(buf), hash, 'sha256');
-      const src = join(ROOT, 'assets', 'videos', `${file}.b64`);
-      assert.ok(existsSync(src), `${src} bestaat`);
-      const decoded = Buffer.from(readFileSync(src, 'utf8').replace(/\s+/g, ''), 'base64');
+      const { readVideoSourceB64 } = await import('../scripts/ensure-assets.mjs');
+      const src = readVideoSourceB64(file);
+      assert.ok(src !== null, `base64-bron voor ${file} bestaat (assets/videos/${file}.b64 of parts/)`);
+      const decoded = Buffer.from(src.replace(/\s+/g, ''), 'base64');
       assert.ok(decoded.equals(buf), 'gedecodeerde base64 is byte-voor-byte gelijk');
     });
   }
